@@ -2,6 +2,7 @@
  * Incrementa patch semver y sincroniza version.ts, package.json y public/version.json.
  * Se ejecuta automáticamente vía prebuild antes de `next build`.
  */
+import { execFileSync } from 'node:child_process';
 import fs from 'fs';
 import path from 'path';
 
@@ -33,8 +34,17 @@ function bumpVersion(): void {
   pkg.version = newVersion;
   fs.writeFileSync(packageJsonPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
 
-  const sha = process.env.GIT_SHA || require('node:child_process').execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8' }).trim();
-  const versionJson = { version: newVersion, sha };
+  const envSha = (process.env.GIT_SHA || process.env.VITE_GIT_COMMIT || '').trim();
+  let sha = envSha && envSha !== 'unknown' ? envSha.slice(0, 7) : '';
+  if (!sha) {
+    try {
+      sha = execFileSync('git', ['rev-parse', '--short=7', 'HEAD'], { encoding: 'utf8' }).trim().slice(0, 7) || 'unknown';
+    } catch {
+      sha = 'unknown';
+    }
+  }
+  const fecha = (process.env.BUILD_DATE || process.env.BUILD_TIME || '').trim() || new Date().toISOString();
+  const versionJson = { version: newVersion, sha, fecha, commit: sha, builtAt: fecha };
   fs.writeFileSync(versionJsonPath, `${JSON.stringify(versionJson, null, 2)}\n`, 'utf8');
 
   console.log(`Version bumped: ${major}.${minor}.${patch} → ${newVersion}`);
