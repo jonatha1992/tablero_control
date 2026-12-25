@@ -6,8 +6,8 @@ service cloud.firestore {
     function isAuthenticated() { return request.auth != null; }
 
     // Claims preferidos (seteados por Admin SDK). Fallback a users/{uid} si no existen.
-    function claimRole() { return request.auth.token.role; }
-    function claimBusiness() { return request.auth.token.businessId; }
+    function claimRole() { return request.auth.token.get('role', null); }
+    function claimBusiness() { return request.auth.token.get('businessId', null); }
 
     function userData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
