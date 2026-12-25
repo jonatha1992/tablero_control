@@ -6,8 +6,8 @@ service cloud.firestore {
     function isAuthenticated() { return request.auth != null; }
 
     // Claims preferidos (seteados por Admin SDK). Fallback a users/{uid} si no existen.
-    function claimRole() { return request.auth.token.role; }
-    function claimBusiness() { return request.auth.token.businessId; }
+    function claimRole() { return request.auth.token.get('role', null); }
+    function claimBusiness() { return request.auth.token.get('businessId', null); }
 
     function userData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
@@ -57,10 +57,15 @@ service cloud.firestore {
     }
 
     // ---------- Users ----------
+    // Rol y negocio solo los cambia el servidor (Admin SDK) o un superadmin.
     match /users/{userId} {
       allow read:   if isAuthenticated() && (isOwner(userId) || isSuperAdmin() || (isAdmin() && sameTenant(resource.data.businessId)));
-      allow create: if isSuperAdmin() || (isAdmin() && sameTenant(request.resource.data.businessId));
-      allow update: if isOwner(userId) || isSuperAdmin() || (isAdmin() && sameTenant(resource.data.businessId));
+      allow create: if isSuperAdmin()
+        || (isAdmin() && sameTenant(request.resource.data.businessId) && request.resource.data.get('role', '') != 'superadmin');
+      allow update: if isSuperAdmin()
+        || (isAuthenticated()
+          && (isOwner(userId) || (isAdmin() && sameTenant(resource.data.businessId)))
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'businessId', 'permissions', 'customRoleId']));
       allow delete: if isSuperAdmin() || (isAdmin() && sameTenant(resource.data.businessId));
     }
 
@@ -128,7 +133,7 @@ service cloud.firestore {
 
     // ---------- Agent logs ----------
     match /agentLogs/{logId} {
-      allow read:  if isResponsable();
+      allow read:  if isSuperAdmin() || (isResponsable() && sameTenant(resource.data.businessId));
       allow write: if false;
     }
   }
